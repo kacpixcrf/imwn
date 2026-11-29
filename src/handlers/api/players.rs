@@ -4,10 +4,11 @@ use axum::{
     Json,
 };
 use serde::Deserialize;
+use serde_json::json;
 use crate::{
     db::chat_repo,
     error::AppError,
-    models::player::PlayerSummary,
+    models::game_state::GameState,
     state::SharedState,
 };
 use super::common::authenticate;
@@ -33,19 +34,45 @@ pub async fn list_players(
         Some(name) => state.players_by_name(&name),
         None => state.all_players(),
     };
-    let summary: Vec<PlayerSummary> = players.into_iter().map(|p| {
-        let state_name = match &p.game_state {
-            crate::models::game_state::GameState::Menu => "menu",
-            crate::models::game_state::GameState::Singleplayer { .. } => "singleplayer",
-            crate::models::game_state::GameState::Multiplayer { .. } => "on_server",
-        };
-        PlayerSummary {
-            uuid: p.uuid,
-            name: p.name,
-            state: state_name.to_string(),
+    let summary: Vec<serde_json::Value> = players.into_iter().map(|p| {
+        let online_seconds = p.connected_at.elapsed().as_secs();
+        match &p.game_state {
+            GameState::Menu => json!({
+                "uuid": p.uuid,
+                "name": p.name,
+                "state": "menu",
+                "online_seconds": online_seconds,
+            }),
+            GameState::Singleplayer { world, dimension, x, y, z, health, food } => json!({
+                "uuid": p.uuid,
+                "name": p.name,
+                "state": "singleplayer",
+                "world": world,
+                "dimension": dimension,
+                "x": x,
+                "y": y,
+                "z": z,
+                "health": health,
+                "food": food,
+                "online_seconds": online_seconds,
+            }),
+            GameState::Multiplayer { ip, port, dimension, x, y, z, health, food } => json!({
+                "uuid": p.uuid,
+                "name": p.name,
+                "state": "on_server",
+                "ip": ip,
+                "port": port,
+                "dimension": dimension,
+                "x": x,
+                "y": y,
+                "z": z,
+                "health": health,
+                "food": food,
+                "online_seconds": online_seconds,
+            }),
         }
     }).collect();
-    Ok(Json(serde_json::json!(summary)))
+    Ok(Json(json!(summary)))
 }
 
 pub async fn get_player(
@@ -56,7 +83,14 @@ pub async fn get_player(
 ) -> Result<Json<serde_json::Value>, AppError> {
     authenticate(&headers, &api_key)?;
     match state.get_player(&uuid) {
-        Some(player) => Ok(Json(serde_json::json!(player))),
+        Some(player) => {
+            let online_seconds = player.connected_at.elapsed().as_secs();
+            let mut val = serde_json::to_value(&player).unwrap_or(json!({}));
+            if let Some(obj) = val.as_object_mut() {
+                obj.insert("online_seconds".to_string(), json!(online_seconds));
+            }
+            Ok(Json(val))
+        }
         None => Err(AppError::PlayerNotFound),
     }
 }
@@ -73,5 +107,5 @@ pub async fn get_player_chat(
     let entries = chat_repo::get_for_player(&state.db, &uuid, limit)
         .await
         .map_err(|_| AppError::PlayerNotFound)?;
-    Ok(Json(serde_json::json!(entries)))
+    Ok(Json(json!(entries)))
 }

@@ -89,12 +89,42 @@ impl AppState {
         }
         let players: Vec<serde_json::Value> = self.players.iter().map(|e| {
             let p = e.value();
-            let state_name = match &p.game_state {
-                GameState::Menu => "menu",
-                GameState::Singleplayer { .. } => "singleplayer",
-                GameState::Multiplayer { .. } => "on_server",
-            };
-            json!({ "uuid": p.uuid, "name": p.name, "state": state_name })
+            let online_seconds = p.connected_at.elapsed().as_secs();
+            match &p.game_state {
+                GameState::Menu => json!({
+                    "uuid": p.uuid,
+                    "name": p.name,
+                    "state": "menu",
+                    "online_seconds": online_seconds,
+                }),
+                GameState::Singleplayer { world, dimension, x, y, z, health, food } => json!({
+                    "uuid": p.uuid,
+                    "name": p.name,
+                    "state": "singleplayer",
+                    "world": world,
+                    "dimension": dimension,
+                    "x": x,
+                    "y": y,
+                    "z": z,
+                    "health": health,
+                    "food": food,
+                    "online_seconds": online_seconds,
+                }),
+                GameState::Multiplayer { ip, port, dimension, x, y, z, health, food } => json!({
+                    "uuid": p.uuid,
+                    "name": p.name,
+                    "state": "on_server",
+                    "ip": ip,
+                    "port": port,
+                    "dimension": dimension,
+                    "x": x,
+                    "y": y,
+                    "z": z,
+                    "health": health,
+                    "food": food,
+                    "online_seconds": online_seconds,
+                }),
+            }
         }).collect();
         let payload = match serde_json::to_string(&json!({ "type": "players", "data": players })) {
             Ok(s) => s,

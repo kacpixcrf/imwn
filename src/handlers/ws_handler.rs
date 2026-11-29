@@ -10,13 +10,14 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
 };
+use std::time::Instant;
 use tokio::sync::mpsc;
 use crate::{
     constants::{HEARTBEAT_INTERVAL, HEARTBEAT_TIMEOUT},
     db::{chat_repo, player_repo},
     models::{game_state::GameState, player::Player},
     state::SharedState,
-    ws::message::InboundMessage,
+    ws::message::{InboundMessage, InventoryItem},
 };
 
 pub async fn ws_handler(
@@ -61,6 +62,7 @@ async fn handle_socket(socket: WebSocket, state: SharedState) {
     });
 
     let mut registered_uuid: Option<String> = None;
+    let mut connected_at: Option<Instant> = None;
 
     while let Some(result) = stream.next().await {
         match result {
@@ -76,6 +78,7 @@ async fn handle_socket(socket: WebSocket, state: SharedState) {
                             }
                             state.register_connection(uuid.clone(), tx.clone());
                             registered_uuid = Some(uuid.clone());
+                            connected_at = Some(Instant::now());
                         }
 
                         let (last_server_ip, last_server_port) = match &game_state {
@@ -105,6 +108,7 @@ async fn handle_socket(socket: WebSocket, state: SharedState) {
                             uuid,
                             name: player_name,
                             game_state,
+                            connected_at: connected_at.unwrap_or_else(Instant::now),
                         });
 
                         state.broadcast_players_to_web();

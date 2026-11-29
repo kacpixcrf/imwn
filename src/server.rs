@@ -20,12 +20,12 @@ pub fn build(config: &Config) -> (Router, SharedState) {
         .route("/ws", get(ws_handler))
         .route("/api/players", get(list_players))
         .route("/api/players/{uuid}", get(get_player))
-        .route("/api/command", post(send_command))
-        .route("/api/message", post(send_message))
-        .route("/api/disconnect", post(disconnect_player))
-        .route("/api/join", post(join_server))
-        .route("/api/broadcast/command", post(broadcast_command))
-        .route("/api/broadcast/message", post(broadcast_message))
+        .route("/api/chat/command", post(send_command))
+        .route("/api/chat/message", post(send_message))
+        .route("/api/chat/broadcast/command", post(broadcast_command))
+        .route("/api/chat/broadcast/message", post(broadcast_message))
+        .route("/api/control/join", post(join_server))
+        .route("/api/control/disconnect", post(disconnect_player))
         .layer(axum::extract::Extension(config.api_key.clone()))
         .with_state(state.clone());
 

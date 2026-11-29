@@ -21,9 +21,10 @@ pub struct MessageRequest {
 }
 
 #[derive(Deserialize)]
-pub struct TargetRequest {
+pub struct DisconnectRequest {
     pub target_uuid: Option<String>,
     pub target_uuids: Option<Vec<String>>,
+    pub reason: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -84,7 +85,7 @@ pub async fn send_command(
     authenticate(&headers, &api_key)?;
     let uuids = resolve_targets(body.target_uuid, body.target_uuids)?;
     check_rate_limits(&state, &uuids)?;
-    Ok(dispatch_many(&state, uuids, ServerMessage::Command { command: body.command }))
+    Ok(dispatch_in_game(&state, uuids, ServerMessage::Command { command: body.command }))
 }
 
 pub async fn send_message(
@@ -96,18 +97,19 @@ pub async fn send_message(
     authenticate(&headers, &api_key)?;
     let uuids = resolve_targets(body.target_uuid, body.target_uuids)?;
     check_rate_limits(&state, &uuids)?;
-    Ok(dispatch_many(&state, uuids, ServerMessage::ChatMessage { message: body.message }))
+    Ok(dispatch_in_game(&state, uuids, ServerMessage::ChatMessage { message: body.message }))
 }
 
 pub async fn disconnect_player(
     headers: HeaderMap,
     State(state): State<SharedState>,
     axum::extract::Extension(api_key): axum::extract::Extension<String>,
-    Json(body): Json<TargetRequest>,
+    Json(body): Json<DisconnectRequest>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     authenticate(&headers, &api_key)?;
     let uuids = resolve_targets(body.target_uuid, body.target_uuids)?;
-    Ok(dispatch_many(&state, uuids, ServerMessage::Disconnect))
+    let reason = body.reason.unwrap_or_else(|| "Disconnected".to_string());
+    Ok(dispatch_in_game(&state, uuids, ServerMessage::Disconnect { reason }))
 }
 
 pub async fn join_server(
@@ -135,11 +137,7 @@ pub async fn join_server(
         }
     }
 
-    Ok(dispatch_many(
-        &state,
-        vec![body.target_uuid],
-        ServerMessage::JoinServer { ip: body.ip, port: body.port },
-    ))
+    Ok(dispatch_many(&state, vec![body.target_uuid], ServerMessage::JoinServer { ip: body.ip, port: body.port }))
 }
 
 pub async fn broadcast_command(
@@ -150,7 +148,7 @@ pub async fn broadcast_command(
 ) -> Result<Json<serde_json::Value>, AppError> {
     authenticate(&headers, &api_key)?;
     let uuids = state.all_connected_uuids();
-    Ok(dispatch_many(&state, uuids, ServerMessage::Command { command: body.command }))
+    Ok(dispatch_in_game(&state, uuids, ServerMessage::Command { command: body.command }))
 }
 
 pub async fn broadcast_message(
@@ -161,7 +159,7 @@ pub async fn broadcast_message(
 ) -> Result<Json<serde_json::Value>, AppError> {
     authenticate(&headers, &api_key)?;
     let uuids = state.all_connected_uuids();
-    Ok(dispatch_many(&state, uuids, ServerMessage::ChatMessage { message: body.message }))
+    Ok(dispatch_in_game(&state, uuids, ServerMessage::ChatMessage { message: body.message }))
 }
 
 fn resolve_targets(
@@ -186,6 +184,34 @@ fn check_rate_limits(state: &SharedState, uuids: &[String]) -> Result<(), AppErr
         }
     }
     Ok(())
+}
+
+fn dispatch_in_game(
+    state: &SharedState,
+    uuids: Vec<String>,
+    message: ServerMessage,
+) -> Json<serde_json::Value> {
+    let ws_msg = message.to_ws_message();
+    let mut sent = Vec::new();
+    let mut not_connected = Vec::new();
+    let mut in_menu = Vec::new();
+
+    for uuid in uuids {
+        match state.get_player(&uuid) {
+            Some(player) if matches!(player.game_state, GameState::Menu) => {
+                in_menu.push(uuid);
+            }
+            _ => match state.get_sender(&uuid) {
+                Some(sender) => {
+                    sender.send(ws_msg.clone()).ok();
+                    sent.push(uuid);
+                }
+                None => not_connected.push(uuid),
+            },
+        }
+    }
+
+    Json(serde_json::json!({ "sent": sent, "not_connected": not_connected, "in_menu": in_menu }))
 }
 
 fn dispatch_many(

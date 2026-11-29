@@ -9,6 +9,7 @@ use crate::{
         api::{
             chat::{send_command, send_message},
             control::{disconnect_player, join_server},
+            database::{db_chat, db_players},
             players::{get_player, get_player_chat, list_players},
         },
         ws_handler::ws_handler,
@@ -28,6 +29,8 @@ pub fn build(config: &Config, db: PgPool) -> (Router, SharedState) {
         .route("/api/chat/message", post(send_message))
         .route("/api/control/join", post(join_server))
         .route("/api/control/disconnect", post(disconnect_player))
+        .route("/api/db/players", get(db_players))
+        .route("/api/db/chat", get(db_chat))
         .layer(axum::extract::Extension(config.api_key.clone()))
         .layer(CorsLayer::new()
             .allow_origin(Any)

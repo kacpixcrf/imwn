@@ -11,6 +11,7 @@ pub enum AppError {
     PlayerNotFound,
     BadRequest,
     RateLimited,
+    InternalError,
 }
 
 impl IntoResponse for AppError {
@@ -34,6 +35,11 @@ impl IntoResponse for AppError {
             AppError::RateLimited => (
                 StatusCode::TOO_MANY_REQUESTS,
                 Json(json!({ "error": "rate limit exceeded" })),
+            )
+                .into_response(),
+            AppError::InternalError => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": "internal error" })),
             )
                 .into_response(),
         }

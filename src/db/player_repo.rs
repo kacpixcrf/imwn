@@ -1,6 +1,30 @@
 use sqlx::PgPool;
-use chrono::Utc;
+use chrono::{DateTime, Utc};
+use serde::Serialize;
 use crate::models::player::DeathLocation;
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct PlayerRecord {
+    pub uuid: String,
+    pub name: String,
+    pub last_seen: DateTime<Utc>,
+    pub last_server_ip: Option<String>,
+    pub last_server_port: Option<i32>,
+    pub last_death_x: Option<f64>,
+    pub last_death_y: Option<f64>,
+    pub last_death_z: Option<f64>,
+    pub last_death_dimension: Option<String>,
+}
+
+pub async fn get_all(pool: &PgPool) -> Result<Vec<PlayerRecord>, sqlx::Error> {
+    sqlx::query_as::<_, PlayerRecord>(
+        "SELECT uuid, name, last_seen, last_server_ip, last_server_port,
+         last_death_x, last_death_y, last_death_z, last_death_dimension
+         FROM players ORDER BY last_seen DESC"
+    )
+    .fetch_all(pool)
+    .await
+}
 
 pub async fn upsert(
     pool: &PgPool,

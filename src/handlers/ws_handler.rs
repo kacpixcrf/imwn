@@ -66,7 +66,7 @@ async fn handle_socket(socket: WebSocket, state: SharedState) {
         match result {
             Ok(Message::Text(text)) => {
                 match serde_json::from_str::<InboundMessage>(&text) {
-                    Ok(InboundMessage::StateUpdate { uuid, player_name, state: game_state, last_death }) => {
+                    Ok(InboundMessage::StateUpdate { uuid, player_name, state: game_state }) => {
                         if uuid_is_offline(&uuid) {
                             tracing::warn!(uuid, "offline-mode UUID detected (v3)");
                         }
@@ -85,12 +85,9 @@ async fn handle_socket(socket: WebSocket, state: SharedState) {
                             _ => (None, None),
                         };
 
-                        let death_ref = last_death.as_ref();
-
                         let db = state.db.clone();
                         let uuid_clone = uuid.clone();
                         let name_clone = player_name.clone();
-                        let last_death_clone = last_death.clone();
 
                         tokio::spawn(async move {
                             if let Err(e) = player_repo::upsert(
@@ -99,21 +96,18 @@ async fn handle_socket(socket: WebSocket, state: SharedState) {
                                 &name_clone,
                                 last_server_ip.as_deref(),
                                 last_server_port,
-                                last_death_clone.as_ref(),
                             ).await {
                                 tracing::warn!("db upsert failed: {}", e);
                             }
                         });
 
-                        let existing_death = state.get_player(&uuid)
-                            .and_then(|p| p.last_death);
-
                         state.upsert_player(Player {
                             uuid,
                             name: player_name,
                             game_state,
-                            last_death: death_ref.cloned().or(existing_death),
                         });
+
+                        state.broadcast_players_to_web();
                     }
                     Ok(InboundMessage::ChatSent { kind, content }) => {
                         if let Some(uuid) = &registered_uuid {
@@ -145,6 +139,7 @@ async fn handle_socket(socket: WebSocket, state: SharedState) {
     if let Some(uuid) = registered_uuid {
         state.unregister_connection(&uuid);
         state.remove_player(&uuid);
+        state.broadcast_players_to_web();
         tracing::info!(uuid, "mod disconnected, player removed");
     }
 }

@@ -1,9 +1,12 @@
 use axum::extract::ws::Message;
 use dashmap::DashMap;
+use serde_json::json;
 use sqlx::PgPool;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 use crate::constants::{RATE_LIMIT_MAX_REQUESTS, RATE_LIMIT_WINDOW};
+use crate::models::game_state::GameState;
 use crate::models::player::Player;
 
 pub type SharedState = Arc<AppState>;
@@ -12,8 +15,10 @@ pub type ModSender = tokio::sync::mpsc::UnboundedSender<Message>;
 pub struct AppState {
     pub players: DashMap<String, Player>,
     pub mod_connections: DashMap<String, ModSender>,
+    pub web_connections: DashMap<u64, ModSender>,
     pub rate_limits: DashMap<String, (Instant, u32)>,
     pub db: PgPool,
+    web_id_counter: AtomicU64,
 }
 
 impl AppState {
@@ -21,8 +26,10 @@ impl AppState {
         Self {
             players: DashMap::new(),
             mod_connections: DashMap::new(),
+            web_connections: DashMap::new(),
             rate_limits: DashMap::new(),
             db,
+            web_id_counter: AtomicU64::new(0),
         }
     }
 
@@ -64,6 +71,37 @@ impl AppState {
 
     pub fn get_sender(&self, uuid: &str) -> Option<ModSender> {
         self.mod_connections.get(uuid).map(|s| s.clone())
+    }
+
+    pub fn register_web_connection(&self, sender: ModSender) -> u64 {
+        let id = self.web_id_counter.fetch_add(1, Ordering::Relaxed);
+        self.web_connections.insert(id, sender);
+        id
+    }
+
+    pub fn unregister_web_connection(&self, id: u64) {
+        self.web_connections.remove(&id);
+    }
+
+    pub fn broadcast_players_to_web(&self) {
+        if self.web_connections.is_empty() {
+            return;
+        }
+        let players: Vec<serde_json::Value> = self.players.iter().map(|e| {
+            let p = e.value();
+            let state_name = match &p.game_state {
+                GameState::Menu => "menu",
+                GameState::Singleplayer { .. } => "singleplayer",
+                GameState::Multiplayer { .. } => "on_server",
+            };
+            json!({ "uuid": p.uuid, "name": p.name, "state": state_name })
+        }).collect();
+        let payload = match serde_json::to_string(&json!({ "type": "players", "data": players })) {
+            Ok(s) => s,
+            Err(_) => return,
+        };
+        let msg = Message::Text(payload.into());
+        self.web_connections.retain(|_, sender| sender.send(msg.clone()).is_ok());
     }
 
     pub fn check_rate_limit(&self, uuid: &str) -> bool {

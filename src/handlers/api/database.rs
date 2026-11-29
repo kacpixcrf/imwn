@@ -1,5 +1,5 @@
 use axum::{
-    extract::{Query, State},
+    extract::{Path, Query, State},
     http::HeaderMap,
     Json,
 };
@@ -24,6 +24,23 @@ pub async fn db_players(
     Ok(Json(serde_json::json!(records)))
 }
 
+pub async fn db_player(
+    headers: HeaderMap,
+    State(state): State<SharedState>,
+    axum::extract::Extension(api_key): axum::extract::Extension<String>,
+    Path(uuid): Path<String>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    authenticate(&headers, &api_key)?;
+    let player = player_repo::get_by_uuid(&state.db, &uuid)
+        .await
+        .map_err(|_| AppError::InternalError)?
+        .ok_or(AppError::PlayerNotFound)?;
+    let chat = chat_repo::get_for_player(&state.db, &uuid, 100)
+        .await
+        .map_err(|_| AppError::InternalError)?;
+    Ok(Json(serde_json::json!({ "player": player, "chat": chat })))
+}
+
 pub async fn db_chat(
     headers: HeaderMap,
     State(state): State<SharedState>,
@@ -31,7 +48,7 @@ pub async fn db_chat(
     Query(params): Query<LimitQuery>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     authenticate(&headers, &api_key)?;
-    let limit = params.limit.unwrap_or(200).min(1000);
+    let limit = params.limit.unwrap_or(500).min(1000);
     let entries = chat_repo::get_all(&state.db, limit)
         .await
         .map_err(|_| AppError::InternalError)?;

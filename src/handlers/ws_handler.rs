@@ -13,7 +13,8 @@ use std::sync::{
 use tokio::sync::mpsc;
 use crate::{
     constants::{HEARTBEAT_INTERVAL, HEARTBEAT_TIMEOUT},
-    models::player::Player,
+    db::{chat_repo, player_repo},
+    models::{game_state::GameState, player::Player},
     state::SharedState,
     ws::message::InboundMessage,
 };
@@ -65,9 +66,9 @@ async fn handle_socket(socket: WebSocket, state: SharedState) {
         match result {
             Ok(Message::Text(text)) => {
                 match serde_json::from_str::<InboundMessage>(&text) {
-                    Ok(InboundMessage::StateUpdate { uuid, player_name, state: game_state }) => {
+                    Ok(InboundMessage::StateUpdate { uuid, player_name, state: game_state, last_death }) => {
                         if uuid_is_offline(&uuid) {
-                            tracing::warn!(uuid, "offline-mode UUID detected (v3), player may not be unique");
+                            tracing::warn!(uuid, "offline-mode UUID detected (v3)");
                         }
                         if registered_uuid.as_deref() != Some(uuid.as_str()) {
                             if let Some(old) = registered_uuid.take() {
@@ -76,11 +77,54 @@ async fn handle_socket(socket: WebSocket, state: SharedState) {
                             state.register_connection(uuid.clone(), tx.clone());
                             registered_uuid = Some(uuid.clone());
                         }
+
+                        let (last_server_ip, last_server_port) = match &game_state {
+                            GameState::Multiplayer { ip, port, .. } => {
+                                (Some(ip.clone()), Some(*port as i32))
+                            }
+                            _ => (None, None),
+                        };
+
+                        let death_ref = last_death.as_ref();
+
+                        let db = state.db.clone();
+                        let uuid_clone = uuid.clone();
+                        let name_clone = player_name.clone();
+                        let last_death_clone = last_death.clone();
+
+                        tokio::spawn(async move {
+                            if let Err(e) = player_repo::upsert(
+                                &db,
+                                &uuid_clone,
+                                &name_clone,
+                                last_server_ip.as_deref(),
+                                last_server_port,
+                                last_death_clone.as_ref(),
+                            ).await {
+                                tracing::warn!("db upsert failed: {}", e);
+                            }
+                        });
+
+                        let existing_death = state.get_player(&uuid)
+                            .and_then(|p| p.last_death);
+
                         state.upsert_player(Player {
                             uuid,
                             name: player_name,
                             game_state,
+                            last_death: death_ref.cloned().or(existing_death),
                         });
+                    }
+                    Ok(InboundMessage::ChatSent { kind, content }) => {
+                        if let Some(uuid) = &registered_uuid {
+                            let db = state.db.clone();
+                            let uuid_clone = uuid.clone();
+                            tokio::spawn(async move {
+                                if let Err(e) = chat_repo::insert(&db, &uuid_clone, &kind, &content).await {
+                                    tracing::warn!("chat insert failed: {}", e);
+                                }
+                            });
+                        }
                     }
                     Ok(InboundMessage::Pong) => {
                         pong_received.store(true, Ordering::Relaxed);

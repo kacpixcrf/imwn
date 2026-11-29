@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use crate::models::game_state::GameState;
+use crate::models::{game_state::GameState, player::DeathLocation};
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -9,6 +9,11 @@ pub enum InboundMessage {
         player_name: String,
         #[serde(flatten)]
         state: GameState,
+        last_death: Option<DeathLocation>,
+    },
+    ChatSent {
+        kind: String,
+        content: String,
     },
     Pong,
 }

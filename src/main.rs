@@ -1,5 +1,6 @@
 mod config;
 mod constants;
+mod db;
 mod error;
 mod handlers;
 mod models;
@@ -24,8 +25,18 @@ async fn main() {
         std::process::exit(1);
     });
 
+    let db = sqlx::PgPool::connect(&config.database_url).await.unwrap_or_else(|err| {
+        tracing::error!("failed to connect to database: {}", err);
+        std::process::exit(1);
+    });
+
+    db::init(&db).await.unwrap_or_else(|err| {
+        tracing::error!("failed to initialize database: {}", err);
+        std::process::exit(1);
+    });
+
     let addr = SocketAddr::from(([0, 0, 0, 0], config.port));
-    let (router, _) = server::build(&config);
+    let (router, _) = server::build(&config, db);
 
     let listener = TcpListener::bind(addr).await.unwrap_or_else(|err| {
         tracing::error!("failed to bind to {}: {}", addr, err);

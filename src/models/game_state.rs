@@ -10,6 +10,8 @@ pub enum GameState {
         x: f64,
         y: f64,
         z: f64,
+        health: f32,
+        food: i32,
     },
     Multiplayer {
         ip: String,
@@ -18,5 +20,7 @@ pub enum GameState {
         x: f64,
         y: f64,
         z: f64,
+        health: f32,
+        food: i32,
     },
 }

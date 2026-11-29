@@ -1,5 +1,6 @@
 use axum::extract::ws::Message;
 use dashmap::DashMap;
+use sqlx::PgPool;
 use std::sync::Arc;
 use std::time::Instant;
 use crate::constants::{RATE_LIMIT_MAX_REQUESTS, RATE_LIMIT_WINDOW};
@@ -12,14 +13,16 @@ pub struct AppState {
     pub players: DashMap<String, Player>,
     pub mod_connections: DashMap<String, ModSender>,
     pub rate_limits: DashMap<String, (Instant, u32)>,
+    pub db: PgPool,
 }
 
 impl AppState {
-    pub fn new() -> Self {
+    pub fn new(db: PgPool) -> Self {
         Self {
             players: DashMap::new(),
             mod_connections: DashMap::new(),
             rate_limits: DashMap::new(),
+            db,
         }
     }
 

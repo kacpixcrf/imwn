@@ -34,6 +34,8 @@ pub async fn send_command(
         if let Some(player) = state.get_player(uuid) {
             let _ = player_repo::upsert(&state.db, uuid, &player.name, None, None).await;
             let _ = chat_repo::insert(&state.db, uuid, "command", &body.command).await;
+        } else if let Ok(Some(_)) = player_repo::get_by_uuid(&state.db, uuid).await {
+            let _ = chat_repo::insert(&state.db, uuid, "command", &body.command).await;
         }
     }
     Ok(dispatch_in_game(&state, uuids, ServerMessage::Command { command: body.command }))
@@ -51,6 +53,8 @@ pub async fn send_message(
     for uuid in &uuids {
         if let Some(player) = state.get_player(uuid) {
             let _ = player_repo::upsert(&state.db, uuid, &player.name, None, None).await;
+            let _ = chat_repo::insert(&state.db, uuid, "sent", &body.message).await;
+        } else if let Ok(Some(_)) = player_repo::get_by_uuid(&state.db, uuid).await {
             let _ = chat_repo::insert(&state.db, uuid, "sent", &body.message).await;
         }
     }

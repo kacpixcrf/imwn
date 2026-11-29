@@ -4,7 +4,7 @@ use axum::{
     Json,
 };
 use serde::Deserialize;
-use crate::{error::AppError, state::SharedState, ws::message::ServerMessage};
+use crate::{db::chat_repo, error::AppError, state::SharedState, ws::message::ServerMessage};
 use super::common::{authenticate, check_rate_limits, dispatch_in_game, resolve_targets};
 
 #[derive(Deserialize)]
@@ -30,6 +30,9 @@ pub async fn send_command(
     authenticate(&headers, &api_key)?;
     let uuids = resolve_targets(body.target_uuid, body.target_uuids)?;
     check_rate_limits(&state, &uuids)?;
+    for uuid in &uuids {
+        let _ = chat_repo::insert(&state.db, uuid, "command", &body.command).await;
+    }
     Ok(dispatch_in_game(&state, uuids, ServerMessage::Command { command: body.command }))
 }
 
@@ -42,5 +45,8 @@ pub async fn send_message(
     authenticate(&headers, &api_key)?;
     let uuids = resolve_targets(body.target_uuid, body.target_uuids)?;
     check_rate_limits(&state, &uuids)?;
+    for uuid in &uuids {
+        let _ = chat_repo::insert(&state.db, uuid, "sent", &body.message).await;
+    }
     Ok(dispatch_in_game(&state, uuids, ServerMessage::ChatMessage { message: body.message }))
 }

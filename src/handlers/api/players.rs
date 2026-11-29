@@ -14,11 +14,6 @@ use crate::{
 use super::common::authenticate;
 
 #[derive(Deserialize)]
-pub struct PlayersQuery {
-    pub name: Option<String>,
-}
-
-#[derive(Deserialize)]
 pub struct ChatQuery {
     pub limit: Option<i64>,
 }
@@ -27,13 +22,9 @@ pub async fn list_players(
     headers: HeaderMap,
     State(state): State<SharedState>,
     axum::extract::Extension(api_key): axum::extract::Extension<String>,
-    Query(params): Query<PlayersQuery>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     authenticate(&headers, &api_key)?;
-    let players = match params.name {
-        Some(name) => state.players_by_name(&name),
-        None => state.all_players(),
-    };
+    let players = state.all_players();
     let summary: Vec<serde_json::Value> = players.into_iter().map(|p| {
         let online_seconds = p.connected_at.elapsed().as_secs();
         match &p.game_state {

@@ -55,14 +55,6 @@ impl AppState {
         self.players.get(uuid).map(|entry| entry.value().clone())
     }
 
-    pub fn players_by_name(&self, name: &str) -> Vec<Player> {
-        self.players
-            .iter()
-            .filter(|entry| entry.value().name == name)
-            .map(|entry| entry.value().clone())
-            .collect()
-    }
-
     pub fn register_connection(&self, uuid: String, sender: ModSender) {
         self.mod_connections.insert(uuid, sender);
     }

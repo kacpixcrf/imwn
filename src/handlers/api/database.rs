@@ -8,8 +8,9 @@ use crate::{db::{chat_repo, player_repo}, error::AppError, state::SharedState};
 use super::common::authenticate;
 
 #[derive(Deserialize)]
-pub struct LimitQuery {
+pub struct ChatQuery {
     pub limit: Option<i64>,
+    pub uuid: Option<String>,
 }
 
 pub async fn db_players(
@@ -45,13 +46,15 @@ pub async fn db_chat(
     headers: HeaderMap,
     State(state): State<SharedState>,
     axum::extract::Extension(api_key): axum::extract::Extension<String>,
-    Query(params): Query<LimitQuery>,
+    Query(params): Query<ChatQuery>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     authenticate(&headers, &api_key)?;
     let limit = params.limit.unwrap_or(500).min(1000);
-    let entries = chat_repo::get_all(&state.db, limit)
-        .await
-        .map_err(|_| AppError::InternalError)?;
+    let entries = match params.uuid.as_deref() {
+        Some(uuid) => chat_repo::get_for_player(&state.db, uuid, limit).await,
+        None => chat_repo::get_all(&state.db, limit).await,
+    }
+    .map_err(|_| AppError::InternalError)?;
     Ok(Json(serde_json::json!(entries)))
 }
 

@@ -53,13 +53,6 @@ impl AppState {
             .collect()
     }
 
-    pub fn all_connected_uuids(&self) -> Vec<String> {
-        self.mod_connections
-            .iter()
-            .map(|entry| entry.key().clone())
-            .collect()
-    }
-
     pub fn register_connection(&self, uuid: String, sender: ModSender) {
         self.mod_connections.insert(uuid, sender);
     }

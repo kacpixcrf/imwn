@@ -21,13 +21,6 @@ pub struct JoinRequest {
     pub port: u16,
 }
 
-#[derive(Deserialize)]
-pub struct AllRequest {
-    pub ip: Option<String>,
-    pub port: Option<u16>,
-    pub reason: Option<String>,
-}
-
 pub async fn disconnect_player(
     headers: HeaderMap,
     State(state): State<SharedState>,
@@ -70,33 +63,4 @@ pub async fn join_server(
         vec![body.target_uuid],
         ServerMessage::JoinServer { ip: body.ip, port: body.port },
     ))
-}
-
-pub async fn all_disconnect(
-    headers: HeaderMap,
-    State(state): State<SharedState>,
-    axum::extract::Extension(api_key): axum::extract::Extension<String>,
-    Json(body): Json<AllRequest>,
-) -> Result<Json<serde_json::Value>, AppError> {
-    authenticate(&headers, &api_key)?;
-    let uuids = state.all_connected_uuids();
-    let reason = body.reason.unwrap_or_else(|| "Disconnected".to_string());
-    Ok(dispatch_many(&state, uuids, ServerMessage::Disconnect { reason }))
-}
-
-pub async fn all_join(
-    headers: HeaderMap,
-    State(state): State<SharedState>,
-    axum::extract::Extension(api_key): axum::extract::Extension<String>,
-    Json(body): Json<AllRequest>,
-) -> Result<Json<serde_json::Value>, AppError> {
-    authenticate(&headers, &api_key)?;
-    let ip = body.ip.ok_or(AppError::BadRequest)?;
-    let port = body.port.ok_or(AppError::BadRequest)?;
-    let uuids: Vec<String> = state.all_players()
-        .into_iter()
-        .filter(|p| matches!(p.game_state, GameState::Menu))
-        .map(|p| p.uuid)
-        .collect();
-    Ok(dispatch_many(&state, uuids, ServerMessage::JoinServer { ip, port }))
 }

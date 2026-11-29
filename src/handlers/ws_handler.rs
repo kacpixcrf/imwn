@@ -109,13 +109,8 @@ async fn handle_socket(socket: WebSocket, state: SharedState) {
                             name: player_name,
                             game_state,
                             connected_at: connected_at.unwrap_or_else(Instant::now),
-                            inventory: vec![],
                         });
 
-                        state.broadcast_players_to_web();
-                    }
-                    Ok(InboundMessage::InventorySnapshot { uuid, items }) => {
-                        state.update_inventory(&uuid, items);
                         state.broadcast_players_to_web();
                     }
                     Ok(InboundMessage::ChatSent { kind, content }) => {

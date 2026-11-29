@@ -14,19 +14,7 @@ pub enum InboundMessage {
         kind: String,
         content: String,
     },
-    InventorySnapshot {
-        uuid: String,
-        items: Vec<InventoryItem>,
-    },
     Pong,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct InventoryItem {
-    pub slot: i32,
-    pub id: String,
-    pub name: String,
-    pub count: i32,
 }
 
 #[derive(Debug, Serialize)]
@@ -49,7 +37,6 @@ pub enum ServerMessage {
     DropItem { all: bool },
     QuitGame,
     Move { direction: String, duration_ms: u64 },
-    GetInventory,
 }
 
 impl ServerMessage {

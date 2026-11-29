@@ -198,14 +198,3 @@ pub async fn move_player(
         duration_ms,
     }))
 }
-
-pub async fn get_inventory(
-    headers: HeaderMap,
-    State(state): State<SharedState>,
-    axum::extract::Extension(api_key): axum::extract::Extension<String>,
-    Json(body): Json<MultiRequest>,
-) -> Result<Json<serde_json::Value>, AppError> {
-    authenticate(&headers, &api_key)?;
-    let uuids = resolve_targets(body.target_uuid, body.target_uuids)?;
-    Ok(dispatch_in_game(&state, uuids, ServerMessage::GetInventory))
-}

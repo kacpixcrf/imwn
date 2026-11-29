@@ -1,6 +1,7 @@
 use axum::{routing::{get, post}, Router};
 use sqlx::PgPool;
 use std::sync::Arc;
+use tower_http::cors::{CorsLayer, Any};
 use crate::{
     config::Config,
     handlers::{
@@ -30,6 +31,10 @@ pub fn build(config: &Config, db: PgPool) -> (Router, SharedState) {
         .route("/api/control/disconnect", post(disconnect_player))
         .route("/api/control/broadcast/disconnect", post(broadcast_disconnect))
         .layer(axum::extract::Extension(config.api_key.clone()))
+        .layer(CorsLayer::new()
+            .allow_origin(Any)
+            .allow_methods(Any)
+            .allow_headers(Any))
         .with_state(state.clone());
 
     (router, state)

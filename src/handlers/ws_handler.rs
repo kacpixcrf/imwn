@@ -14,7 +14,7 @@ use std::time::Instant;
 use tokio::sync::mpsc;
 use crate::{
     constants::{HEARTBEAT_INTERVAL, HEARTBEAT_TIMEOUT},
-    db::{chat_repo, player_repo},
+    db::{chat_repo, player_repo, session_repo},
     models::{game_state::GameState, player::Player},
     state::SharedState,
     ws::message::InboundMessage,
@@ -63,6 +63,7 @@ async fn handle_socket(socket: WebSocket, state: SharedState) {
 
     let mut registered_uuid: Option<String> = None;
     let mut connected_at: Option<Instant> = None;
+    let mut session_id: Option<i64> = None;
 
     while let Some(result) = stream.next().await {
         match result {
@@ -72,37 +73,40 @@ async fn handle_socket(socket: WebSocket, state: SharedState) {
                         if uuid_is_offline(&uuid) {
                             tracing::warn!(uuid, "offline-mode UUID detected (v3)");
                         }
-                        if registered_uuid.as_deref() != Some(uuid.as_str()) {
+                        let is_new = registered_uuid.as_deref() != Some(uuid.as_str());
+                        if is_new {
                             if let Some(old) = registered_uuid.take() {
                                 state.unregister_connection(&old);
                             }
                             state.register_connection(uuid.clone(), tx.clone());
                             registered_uuid = Some(uuid.clone());
                             connected_at = Some(Instant::now());
+
+                            let db = state.db.clone();
+                            let uuid_clone = uuid.clone();
+                            let name_clone = player_name.clone();
+                            let (last_server_ip, last_server_port) = match &game_state {
+                                GameState::Multiplayer { ip, port, .. } => (Some(ip.clone()), Some(*port as i32)),
+                                _ => (None, None),
+                            };
+
+                            let sid = async {
+                                player_repo::upsert(&db, &uuid_clone, &name_clone, last_server_ip.as_deref(), last_server_port).await.ok();
+                                session_repo::start(&db, &uuid_clone).await.ok()
+                            }.await;
+                            session_id = sid;
+                        } else {
+                            let (last_server_ip, last_server_port) = match &game_state {
+                                GameState::Multiplayer { ip, port, .. } => (Some(ip.clone()), Some(*port as i32)),
+                                _ => (None, None),
+                            };
+                            let db = state.db.clone();
+                            let uuid_clone = uuid.clone();
+                            let name_clone = player_name.clone();
+                            tokio::spawn(async move {
+                                player_repo::upsert(&db, &uuid_clone, &name_clone, last_server_ip.as_deref(), last_server_port).await.ok();
+                            });
                         }
-
-                        let (last_server_ip, last_server_port) = match &game_state {
-                            GameState::Multiplayer { ip, port, .. } => {
-                                (Some(ip.clone()), Some(*port as i32))
-                            }
-                            _ => (None, None),
-                        };
-
-                        let db = state.db.clone();
-                        let uuid_clone = uuid.clone();
-                        let name_clone = player_name.clone();
-
-                        tokio::spawn(async move {
-                            if let Err(e) = player_repo::upsert(
-                                &db,
-                                &uuid_clone,
-                                &name_clone,
-                                last_server_ip.as_deref(),
-                                last_server_port,
-                            ).await {
-                                tracing::warn!("db upsert failed: {}", e);
-                            }
-                        });
 
                         state.upsert_player(Player {
                             uuid,
@@ -141,6 +145,14 @@ async fn handle_socket(socket: WebSocket, state: SharedState) {
     forward.abort();
 
     if let Some(uuid) = registered_uuid {
+        if let Some(sid) = session_id {
+            let db = state.db.clone();
+            tokio::spawn(async move {
+                if let Err(e) = session_repo::end(&db, sid).await {
+                    tracing::warn!("session end failed: {}", e);
+                }
+            });
+        }
         state.unregister_connection(&uuid);
         state.remove_player(&uuid);
         state.broadcast_players_to_web();

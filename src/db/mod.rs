@@ -1,5 +1,6 @@
 pub mod player_repo;
 pub mod chat_repo;
+pub mod session_repo;
 
 use sqlx::PgPool;
 
@@ -27,6 +28,17 @@ pub async fn init(pool: &PgPool) -> Result<(), sqlx::Error> {
             kind TEXT NOT NULL,
             content TEXT NOT NULL,
             sent_at TIMESTAMPTZ NOT NULL
+        )"
+    )
+    .execute(pool)
+    .await?;
+
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS sessions (
+            id BIGSERIAL PRIMARY KEY,
+            player_uuid TEXT NOT NULL REFERENCES players(uuid) ON DELETE CASCADE,
+            joined_at TIMESTAMPTZ NOT NULL,
+            left_at TIMESTAMPTZ
         )"
     )
     .execute(pool)

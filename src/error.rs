@@ -8,7 +8,9 @@ use serde_json::json;
 #[derive(Debug)]
 pub enum AppError {
     Unauthorized,
-    NoModConnected,
+    PlayerNotFound,
+    BadRequest,
+    RateLimited,
 }
 
 impl IntoResponse for AppError {
@@ -19,9 +21,19 @@ impl IntoResponse for AppError {
                 Json(json!({ "error": "unauthorized" })),
             )
                 .into_response(),
-            AppError::NoModConnected => (
-                StatusCode::SERVICE_UNAVAILABLE,
-                Json(json!({ "error": "no mod connected" })),
+            AppError::PlayerNotFound => (
+                StatusCode::NOT_FOUND,
+                Json(json!({ "error": "player not found" })),
+            )
+                .into_response(),
+            AppError::BadRequest => (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": "provide target_uuid or target_uuids" })),
+            )
+                .into_response(),
+            AppError::RateLimited => (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(json!({ "error": "rate limit exceeded" })),
             )
                 .into_response(),
         }

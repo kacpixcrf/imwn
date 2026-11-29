@@ -68,6 +68,9 @@ async fn handle_socket(socket: WebSocket, state: SharedState) {
             Ok(Message::Text(text)) => {
                 match serde_json::from_str::<InboundMessage>(&text) {
                     Ok(InboundMessage::StateUpdate { uuid, player_name, state: game_state }) => {
+                        if uuid_is_offline(&uuid) {
+                            tracing::warn!(uuid, "offline-mode UUID detected (v3), player may not be unique");
+                        }
                         if registered_uuid.as_deref() != Some(uuid.as_str()) {
                             if let Some(old) = registered_uuid.take() {
                                 state.unregister_connection(&old);
@@ -102,4 +105,8 @@ async fn handle_socket(socket: WebSocket, state: SharedState) {
         state.remove_player(&uuid);
         tracing::info!(uuid, "mod disconnected, player removed");
     }
+}
+
+fn uuid_is_offline(uuid: &str) -> bool {
+    uuid.chars().nth(14) == Some('3')
 }

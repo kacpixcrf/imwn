@@ -54,3 +54,14 @@ pub async fn db_chat(
         .map_err(|_| AppError::InternalError)?;
     Ok(Json(serde_json::json!(entries)))
 }
+
+pub async fn db_clear(
+    headers: HeaderMap,
+    State(state): State<SharedState>,
+    axum::extract::Extension(api_key): axum::extract::Extension<String>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    authenticate(&headers, &api_key)?;
+    chat_repo::clear(&state.db).await.map_err(|_| AppError::InternalError)?;
+    player_repo::clear(&state.db).await.map_err(|_| AppError::InternalError)?;
+    Ok(Json(serde_json::json!({ "cleared": true })))
+}

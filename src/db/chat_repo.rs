@@ -63,3 +63,8 @@ pub async fn get_all(
     .fetch_all(pool)
     .await
 }
+
+pub async fn clear(pool: &PgPool) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM chat_history").execute(pool).await?;
+    Ok(())
+}

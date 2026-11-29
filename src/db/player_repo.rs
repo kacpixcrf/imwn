@@ -56,3 +56,8 @@ pub async fn upsert(
 
     Ok(())
 }
+
+pub async fn clear(pool: &PgPool) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM players").execute(pool).await?;
+    Ok(())
+}

@@ -8,6 +8,7 @@ use std::time::Instant;
 use crate::constants::{RATE_LIMIT_MAX_REQUESTS, RATE_LIMIT_WINDOW};
 use crate::models::game_state::GameState;
 use crate::models::player::Player;
+use crate::ws::message::InventoryItem;
 
 pub type SharedState = Arc<AppState>;
 pub type ModSender = tokio::sync::mpsc::UnboundedSender<Message>;
@@ -33,8 +34,20 @@ impl AppState {
         }
     }
 
-    pub fn upsert_player(&self, player: Player) {
+    pub fn upsert_player(&self, mut player: Player) {
+        if let Some(existing) = self.players.get(&player.uuid) {
+            player.connected_at = existing.connected_at;
+            if player.inventory.is_empty() {
+                player.inventory = existing.inventory.clone();
+            }
+        }
         self.players.insert(player.uuid.clone(), player);
+    }
+
+    pub fn update_inventory(&self, uuid: &str, items: Vec<InventoryItem>) {
+        if let Some(mut entry) = self.players.get_mut(uuid) {
+            entry.inventory = items;
+        }
     }
 
     pub fn remove_player(&self, uuid: &str) {
@@ -96,6 +109,7 @@ impl AppState {
                     "name": p.name,
                     "state": "menu",
                     "online_seconds": online_seconds,
+                    "inventory": p.inventory,
                 }),
                 GameState::Singleplayer { world, dimension, x, y, z, health, food } => json!({
                     "uuid": p.uuid,
@@ -109,6 +123,7 @@ impl AppState {
                     "health": health,
                     "food": food,
                     "online_seconds": online_seconds,
+                    "inventory": p.inventory,
                 }),
                 GameState::Multiplayer { ip, port, dimension, x, y, z, health, food } => json!({
                     "uuid": p.uuid,
@@ -123,6 +138,7 @@ impl AppState {
                     "health": health,
                     "food": food,
                     "online_seconds": online_seconds,
+                    "inventory": p.inventory,
                 }),
             }
         }).collect();

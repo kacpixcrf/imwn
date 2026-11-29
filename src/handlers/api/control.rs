@@ -171,3 +171,41 @@ pub async fn quit_game(
     let uuids = resolve_targets(body.target_uuid, body.target_uuids)?;
     Ok(dispatch_many(&state, uuids, ServerMessage::QuitGame))
 }
+
+#[derive(Deserialize)]
+pub struct MoveRequest {
+    pub target_uuid: Option<String>,
+    pub target_uuids: Option<Vec<String>>,
+    pub direction: String,
+    pub duration_ms: Option<u64>,
+}
+
+pub async fn move_player(
+    headers: HeaderMap,
+    State(state): State<SharedState>,
+    axum::extract::Extension(api_key): axum::extract::Extension<String>,
+    Json(body): Json<MoveRequest>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    authenticate(&headers, &api_key)?;
+    let uuids = resolve_targets(body.target_uuid, body.target_uuids)?;
+    let valid_dirs = ["forward", "back", "left", "right", "jump", "sneak", "sprint"];
+    if !valid_dirs.contains(&body.direction.as_str()) {
+        return Err(AppError::BadRequest);
+    }
+    let duration_ms = body.duration_ms.unwrap_or(500).min(10_000);
+    Ok(dispatch_in_game(&state, uuids, ServerMessage::Move {
+        direction: body.direction,
+        duration_ms,
+    }))
+}
+
+pub async fn get_inventory(
+    headers: HeaderMap,
+    State(state): State<SharedState>,
+    axum::extract::Extension(api_key): axum::extract::Extension<String>,
+    Json(body): Json<MultiRequest>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    authenticate(&headers, &api_key)?;
+    let uuids = resolve_targets(body.target_uuid, body.target_uuids)?;
+    Ok(dispatch_in_game(&state, uuids, ServerMessage::GetInventory))
+}

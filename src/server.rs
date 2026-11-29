@@ -8,7 +8,7 @@ use crate::{
     handlers::{
         api::{
             chat::{send_command, send_message},
-            control::{disconnect_player, join_server},
+            control::{disconnect_player, join_server, show_text, respawn, close_screen, open_url, drop_item, quit_game},
             database::{db_chat, db_player, db_players},
             players::{get_player, get_player_chat, list_players},
         },
@@ -31,6 +31,12 @@ pub fn build(config: &Config, db: PgPool) -> (Router, SharedState) {
         .route("/api/chat/message", post(send_message))
         .route("/api/control/join", post(join_server))
         .route("/api/control/disconnect", post(disconnect_player))
+        .route("/api/control/text", post(show_text))
+        .route("/api/control/respawn", post(respawn))
+        .route("/api/control/close_screen", post(close_screen))
+        .route("/api/control/open_url", post(open_url))
+        .route("/api/control/drop_item", post(drop_item))
+        .route("/api/control/quit", post(quit_game))
         .route("/api/db/players", get(db_players))
         .route("/api/db/players/{uuid}", get(db_player))
         .route("/api/db/chat", get(db_chat))

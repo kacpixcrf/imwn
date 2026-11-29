@@ -24,6 +24,18 @@ pub enum ServerMessage {
     ChatMessage { message: String },
     JoinServer { ip: String, port: u16 },
     Disconnect { reason: String },
+    ShowText {
+        text_type: String,
+        text: String,
+        fade_in: i32,
+        stay: i32,
+        fade_out: i32,
+    },
+    Respawn,
+    CloseScreen,
+    OpenUrl { url: String },
+    DropItem { all: bool },
+    QuitGame,
 }
 
 impl ServerMessage {

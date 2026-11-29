@@ -5,7 +5,7 @@ use crate::{
     handlers::{
         api::{
             chat::{broadcast_command, broadcast_message, send_command, send_message},
-            control::{disconnect_player, join_server},
+            control::{broadcast_disconnect, disconnect_player, join_server},
             players::{get_player, list_players},
         },
         ws_handler::ws_handler,
@@ -26,6 +26,7 @@ pub fn build(config: &Config) -> (Router, SharedState) {
         .route("/api/chat/broadcast/message", post(broadcast_message))
         .route("/api/control/join", post(join_server))
         .route("/api/control/disconnect", post(disconnect_player))
+        .route("/api/control/broadcast/disconnect", post(broadcast_disconnect))
         .layer(axum::extract::Extension(config.api_key.clone()))
         .with_state(state.clone());
 

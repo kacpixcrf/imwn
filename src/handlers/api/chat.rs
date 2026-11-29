@@ -22,12 +22,12 @@ pub struct MessageRequest {
 }
 
 #[derive(Deserialize)]
-pub struct BroadcastCommandRequest {
+pub struct AllCommandRequest {
     pub command: String,
 }
 
 #[derive(Deserialize)]
-pub struct BroadcastMessageRequest {
+pub struct AllMessageRequest {
     pub message: String,
 }
 
@@ -55,22 +55,22 @@ pub async fn send_message(
     Ok(dispatch_many(&state, uuids, ServerMessage::ChatMessage { message: body.message }))
 }
 
-pub async fn broadcast_command(
+pub async fn all_command(
     headers: HeaderMap,
     State(state): State<SharedState>,
     axum::extract::Extension(api_key): axum::extract::Extension<String>,
-    Json(body): Json<BroadcastCommandRequest>,
+    Json(body): Json<AllCommandRequest>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     authenticate(&headers, &api_key)?;
     let uuids = state.all_connected_uuids();
     Ok(dispatch_many(&state, uuids, ServerMessage::Command { command: body.command }))
 }
 
-pub async fn broadcast_message(
+pub async fn all_message(
     headers: HeaderMap,
     State(state): State<SharedState>,
     axum::extract::Extension(api_key): axum::extract::Extension<String>,
-    Json(body): Json<BroadcastMessageRequest>,
+    Json(body): Json<AllMessageRequest>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     authenticate(&headers, &api_key)?;
     let uuids = state.all_connected_uuids();

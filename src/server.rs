@@ -19,7 +19,7 @@ pub fn build(config: &Config) -> (Router, SharedState) {
     let router = Router::new()
         .route("/ws", get(ws_handler))
         .route("/api/players", get(list_players))
-        .route("/api/players/:uuid", get(get_player))
+        .route("/api/players/{uuid}", get(get_player))
         .route("/api/command", post(send_command))
         .route("/api/message", post(send_message))
         .route("/api/disconnect", post(disconnect_player))

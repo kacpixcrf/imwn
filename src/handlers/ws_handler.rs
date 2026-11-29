@@ -36,20 +36,18 @@ async fn handle_socket(socket: WebSocket, state: SharedState) {
     let heartbeat = tokio::spawn(async move {
         let mut ticker = tokio::time::interval(HEARTBEAT_INTERVAL);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        ticker.tick().await;
         loop {
-            ticker.tick().await;
-            if !pong_flag.swap(false, Ordering::Relaxed) {
-                tracing::warn!("heartbeat timeout, dropping connection");
-                break;
-            }
             if heartbeat_tx.send(Message::Text("ping".into())).is_err() {
                 break;
             }
+            pong_flag.store(false, Ordering::Relaxed);
             tokio::time::sleep(HEARTBEAT_TIMEOUT).await;
             if !pong_flag.load(Ordering::Relaxed) {
-                tracing::warn!("no pong received after timeout, dropping connection");
+                tracing::warn!("no pong received, dropping connection");
                 break;
             }
+            ticker.tick().await;
         }
     });
 

@@ -1,2 +1,2 @@
-pub mod api_handler;
+pub mod api;
 pub mod ws_handler;

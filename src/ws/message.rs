@@ -19,7 +19,7 @@ pub enum ServerMessage {
     Command { command: String },
     ChatMessage { message: String },
     JoinServer { ip: String, port: u16 },
-    Disconnect { reason: String },
+    Disconnect,
 }
 
 impl ServerMessage {

@@ -5,7 +5,7 @@ use axum::{
 };
 use serde::Deserialize;
 use crate::{error::AppError, models::game_state::GameState, state::SharedState, ws::message::ServerMessage};
-use super::common::{authenticate, dispatch_many, resolve_targets};
+use super::common::{authenticate, dispatch_in_game, dispatch_many, resolve_targets};
 
 #[derive(Deserialize)]
 pub struct DisconnectRequest {
@@ -30,7 +30,7 @@ pub async fn disconnect_player(
     authenticate(&headers, &api_key)?;
     let uuids = resolve_targets(body.target_uuid, body.target_uuids)?;
     let reason = body.reason.unwrap_or_else(|| "Disconnected".to_string());
-    Ok(dispatch_many(&state, uuids, ServerMessage::Disconnect { reason }))
+    Ok(dispatch_in_game(&state, uuids, ServerMessage::Disconnect { reason }))
 }
 
 pub async fn join_server(

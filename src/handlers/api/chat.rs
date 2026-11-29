@@ -5,7 +5,7 @@ use axum::{
 };
 use serde::Deserialize;
 use crate::{error::AppError, state::SharedState, ws::message::ServerMessage};
-use super::common::{authenticate, check_rate_limits, dispatch_many, resolve_targets};
+use super::common::{authenticate, check_rate_limits, dispatch_in_game, resolve_targets};
 
 #[derive(Deserialize)]
 pub struct CommandRequest {
@@ -30,7 +30,7 @@ pub async fn send_command(
     authenticate(&headers, &api_key)?;
     let uuids = resolve_targets(body.target_uuid, body.target_uuids)?;
     check_rate_limits(&state, &uuids)?;
-    Ok(dispatch_many(&state, uuids, ServerMessage::Command { command: body.command }))
+    Ok(dispatch_in_game(&state, uuids, ServerMessage::Command { command: body.command }))
 }
 
 pub async fn send_message(
@@ -42,5 +42,5 @@ pub async fn send_message(
     authenticate(&headers, &api_key)?;
     let uuids = resolve_targets(body.target_uuid, body.target_uuids)?;
     check_rate_limits(&state, &uuids)?;
-    Ok(dispatch_many(&state, uuids, ServerMessage::ChatMessage { message: body.message }))
+    Ok(dispatch_in_game(&state, uuids, ServerMessage::ChatMessage { message: body.message }))
 }

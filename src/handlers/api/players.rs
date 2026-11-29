@@ -37,7 +37,7 @@ pub async fn list_players(
         let state_name = match &p.game_state {
             crate::models::game_state::GameState::Menu => "menu",
             crate::models::game_state::GameState::Singleplayer { .. } => "singleplayer",
-            crate::models::game_state::GameState::Multiplayer { .. } => "multiplayer",
+            crate::models::game_state::GameState::Multiplayer { .. } => "on_server",
         };
         PlayerSummary {
             uuid: p.uuid,

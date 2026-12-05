@@ -14,10 +14,11 @@ pub type ModSender = tokio::sync::mpsc::UnboundedSender<Message>;
 
 pub struct AppState {
     pub players: DashMap<String, Player>,
-    pub mod_connections: DashMap<String, ModSender>,
+    pub mod_connections: DashMap<String, (u64, ModSender)>,
     pub web_connections: DashMap<u64, ModSender>,
     pub rate_limits: DashMap<String, (Instant, u32)>,
     pub db: PgPool,
+    mod_id_counter: AtomicU64,
     web_id_counter: AtomicU64,
 }
 
@@ -29,14 +30,12 @@ impl AppState {
             web_connections: DashMap::new(),
             rate_limits: DashMap::new(),
             db,
+            mod_id_counter: AtomicU64::new(0),
             web_id_counter: AtomicU64::new(0),
         }
     }
 
-    pub fn upsert_player(&self, mut player: Player) {
-        if let Some(existing) = self.players.get(&player.uuid) {
-            player.connected_at = existing.connected_at;
-        }
+    pub fn upsert_player(&self, player: Player) {
         self.players.insert(player.uuid.clone(), player);
     }
 
@@ -55,17 +54,25 @@ impl AppState {
         self.players.get(uuid).map(|entry| entry.value().clone())
     }
 
-    pub fn register_connection(&self, uuid: String, sender: ModSender) {
-        self.mod_connections.insert(uuid, sender);
+    pub fn register_connection(&self, uuid: String, sender: ModSender) -> u64 {
+        let id = self.mod_id_counter.fetch_add(1, Ordering::Relaxed);
+        self.mod_connections.insert(uuid, (id, sender));
+        id
     }
 
-    pub fn unregister_connection(&self, uuid: &str) {
-        self.mod_connections.remove(uuid);
-        self.rate_limits.remove(uuid);
+    pub fn unregister_connection(&self, uuid: &str, conn_id: u64) -> bool {
+        let removed = self
+            .mod_connections
+            .remove_if(uuid, |_, (id, _)| *id == conn_id)
+            .is_some();
+        if removed {
+            self.rate_limits.remove(uuid);
+        }
+        removed
     }
 
     pub fn get_sender(&self, uuid: &str) -> Option<ModSender> {
-        self.mod_connections.get(uuid).map(|s| s.clone())
+        self.mod_connections.get(uuid).map(|entry| entry.1.clone())
     }
 
     pub fn register_web_connection(&self, sender: ModSender) -> u64 {
@@ -84,13 +91,11 @@ impl AppState {
         }
         let players: Vec<serde_json::Value> = self.players.iter().map(|e| {
             let p = e.value();
-            let online_seconds = p.connected_at.elapsed().as_secs();
             match &p.game_state {
                 GameState::Menu => json!({
                     "uuid": p.uuid,
                     "name": p.name,
                     "state": "menu",
-                    "online_seconds": online_seconds,
                 }),
                 GameState::Singleplayer { world, dimension, x, y, z, health, food } => json!({
                     "uuid": p.uuid,
@@ -103,7 +108,6 @@ impl AppState {
                     "z": z,
                     "health": health,
                     "food": food,
-                    "online_seconds": online_seconds,
                 }),
                 GameState::Multiplayer { ip, port, dimension, x, y, z, health, food } => json!({
                     "uuid": p.uuid,
@@ -117,7 +121,6 @@ impl AppState {
                     "z": z,
                     "health": health,
                     "food": food,
-                    "online_seconds": online_seconds,
                 }),
             }
         }).collect();

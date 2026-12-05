@@ -26,13 +26,11 @@ pub async fn list_players(
     authenticate(&headers, &api_key)?;
     let players = state.all_players();
     let summary: Vec<serde_json::Value> = players.into_iter().map(|p| {
-        let online_seconds = p.connected_at.elapsed().as_secs();
         match &p.game_state {
             GameState::Menu => json!({
                 "uuid": p.uuid,
                 "name": p.name,
                 "state": "menu",
-                "online_seconds": online_seconds,
             }),
             GameState::Singleplayer { world, dimension, x, y, z, health, food } => json!({
                 "uuid": p.uuid,
@@ -45,7 +43,6 @@ pub async fn list_players(
                 "z": z,
                 "health": health,
                 "food": food,
-                "online_seconds": online_seconds,
             }),
             GameState::Multiplayer { ip, port, dimension, x, y, z, health, food } => json!({
                 "uuid": p.uuid,
@@ -59,7 +56,6 @@ pub async fn list_players(
                 "z": z,
                 "health": health,
                 "food": food,
-                "online_seconds": online_seconds,
             }),
         }
     }).collect();
@@ -74,14 +70,7 @@ pub async fn get_player(
 ) -> Result<Json<serde_json::Value>, AppError> {
     authenticate(&headers, &api_key)?;
     match state.get_player(&uuid) {
-        Some(player) => {
-            let online_seconds = player.connected_at.elapsed().as_secs();
-            let mut val = serde_json::to_value(&player).unwrap_or(json!({}));
-            if let Some(obj) = val.as_object_mut() {
-                obj.insert("online_seconds".to_string(), json!(online_seconds));
-            }
-            Ok(Json(val))
-        }
+        Some(player) => Ok(Json(serde_json::to_value(&player).unwrap_or(json!({})))),
         None => Err(AppError::PlayerNotFound),
     }
 }
